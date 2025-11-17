@@ -106,6 +106,41 @@ Or use the interactive setup command:
 ./kubectl-mc describe pod nginx-* -n test
 ```
 
+### Apply manifests
+
+```bash
+# Apply to all clusters (defaults to all)
+./kubectl-mc apply -f deployment.yaml
+
+# Apply to specific clusters
+./kubectl-mc apply -f deployment.yaml --clusters=prod-*
+
+# Apply multiple files
+./kubectl-mc apply -f deployment.yaml -f service.yaml
+
+# Dry run first to preview changes
+./kubectl-mc apply -f deployment.yaml --dry-run=client
+
+# Apply with namespace
+./kubectl-mc apply -f deployment.yaml -n production
+```
+
+### Delete resources
+
+```bash
+# Delete from all clusters (defaults to all)
+./kubectl-mc delete -f deployment.yaml
+
+# Delete from specific clusters
+./kubectl-mc delete -f deployment.yaml --clusters=prod-*
+
+# Delete specific resource by name
+./kubectl-mc delete deployment nginx -n default
+
+# Delete with wildcard names
+./kubectl-mc delete pod nginx-* -n test
+```
+
 ## Example Output
 
 ```
