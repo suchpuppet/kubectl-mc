@@ -39,26 +39,65 @@ This separation maintains vendor neutrality for the sig-multicluster donation wh
 
 They complement each other: `clusteradm` sets up the infrastructure, `kubectl-mc` operates within it.
 
-## Why Read-Only First?
+## Write Operations: Implemented with Safety First
 
-Starting with read-only operations allows us to:
+Write operations (`apply`, `delete`) are now implemented with careful attention to safety and user experience.
 
-1. **Validate the UX approach** with lower risk
-2. **Build confidence** in the discovery and aggregation mechanisms
-3. **Get community feedback** before introducing write operations
-4. **Establish patterns** for error handling and partial failures
-5. **Prove the concept** without dangerous operations
+### Design Principles for Write Operations
 
-Write operations will be added with appropriate safety mechanisms once the foundation is solid.
+Multi-cluster write operations are inherently risky. A single command could affect dozens of clusters. We implemented several safety mechanisms:
 
-### Safety-First Philosophy
+1. **Default to all clusters** - Matches kubectl UX where operations apply broadly unless explicitly scoped
+2. **Clear warnings** - Shows which clusters will be affected before executing
+3. **Cluster targeting** - Support `--clusters` and `--exclude` flags for explicit control
+4. **Dry-run support** - `--dry-run` flag for preview without changes
+5. **Comprehensive reporting** - Per-cluster results with success/failure summary
+6. **Shell out to kubectl** - Leverage native kubectl for apply/delete to ensure compatibility
 
-Multi-cluster write operations are inherently risky. A single command could affect dozens of clusters. We prioritize:
+### Safety Mechanisms
 
-- Confirmation prompts for destructive operations
-- Dry-run mode by default for multi-cluster writes
-- Clear cluster targeting (no accidental "all clusters")
-- Audit logging for accountability
+**Warning Before Execution:**
+```
+⚠️  WARNING: This will apply changes to 3 cluster(s)
+Clusters: prod-us-east, prod-us-west, prod-eu-west
+```
+
+**Per-Cluster Results:**
+- Shows exactly what happened on each cluster
+- Clear success/failure indicators (✅/❌)
+- Full kubectl output preserved
+- Summary statistics at end
+
+**Explicit Targeting:**
+```bash
+# Default to all discovered clusters
+kubectl mc apply -f deployment.yaml
+
+# Target specific clusters
+kubectl mc apply -f deployment.yaml --clusters=prod-*
+
+# Exclude clusters
+kubectl mc apply -f deployment.yaml --exclude=*-staging
+```
+
+### Shell-Out Hybrid Approach
+
+For `apply` and `delete`, we shell out to `kubectl` rather than using client-go directly:
+
+**Benefits:**
+- Leverage all kubectl features and flags
+- Perfect compatibility with kubectl behavior
+- Support for features like strategic merge, server-side apply
+- Consistent output formatting
+
+**Implementation:**
+```go
+// Execute kubectl apply on each cluster in parallel
+cmd := exec.CommandContext(ctx, "kubectl", "apply", "-f", file, "--context", contextName)
+output, err := cmd.CombinedOutput()
+```
+
+This hybrid approach (native client-go for `get`, shell-out for `apply`/`delete`) balances safety, compatibility, and functionality.
 
 ## Kubeconfig Management: Two-Track Approach
 

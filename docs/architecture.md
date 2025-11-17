@@ -14,7 +14,7 @@ This document provides detailed technical architecture for kubectl-mc.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│ User runs: kubectl mc get pods                                   │
+│ User runs: kubectl mc get pods (or apply/delete)                │
 └─────────────────┬───────────────────────────────────────────────┘
                   │
                   v
@@ -27,6 +27,8 @@ This document provides detailed technical architecture for kubectl-mc.
 │ 2. Discover Available Clusters                                   │
 │    - Query Cluster Profile API or equivalent sig-multicluster   │
 │      resources to enumerate accessible clusters                 │
+│    - Filter clusters based on --clusters/--exclude flags        │
+│    - Default to all clusters if no filtering specified          │
 └─────────────────┬───────────────────────────────────────────────┘
                   │
                   v
@@ -38,8 +40,10 @@ This document provides detailed technical architecture for kubectl-mc.
                   │
                   v
 ┌─────────────────────────────────────────────────────────────────┐
-│ 4. Execute Command on Each Cluster                               │
-│    - Run `kubectl get pods` (or equivalent API call) per cluster│
+│ 4. Execute Command on Each Cluster (Parallel)                    │
+│    - GET: Use client-go dynamic client                          │
+│    - DESCRIBE: Shell out to kubectl describe (preserves Events) │
+│    - APPLY/DELETE: Shell out to kubectl (full compatibility)    │
 │    - Use user's credentials from their kubeconfig               │
 └─────────────────┬───────────────────────────────────────────────┘
                   │
@@ -47,8 +51,9 @@ This document provides detailed technical architecture for kubectl-mc.
 ┌─────────────────────────────────────────────────────────────────┐
 │ 5. Aggregate and Format Results                                  │
 │    - Combine results from all clusters                          │
-│    - Add CLUSTER column to output                               │
-│    - Maintain familiar kubectl output format                    │
+│    - Add CLUSTER column to output (for get)                     │
+│    - Show per-cluster results (for apply/delete)                │
+│    - Display success/failure summary                            │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
