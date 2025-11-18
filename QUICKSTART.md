@@ -141,6 +141,26 @@ Or use the interactive setup command:
 ./kubectl-mc delete pod nginx-* -n test
 ```
 
+### Get resources
+
+```bash
+# Get pods from all clusters
+./kubectl-mc get pods -n test
+
+# Get all pods across all namespaces
+./kubectl-mc get pods -A
+
+# Get all common resources (like kubectl get all)
+./kubectl-mc get all -n default
+./kubectl-mc get all -A
+
+# Get specific pod by name
+./kubectl-mc get pod nginx-abc123 -n test
+
+# Get with wildcard patterns
+./kubectl-mc get pod nginx-* -n test
+```
+
 ## Example Output
 
 ```

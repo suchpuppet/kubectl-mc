@@ -256,21 +256,18 @@ clusters:
 # Get pods across all clusters (uses namespace from kubeconfig context)
 kubectl mc get pods
 kubectl mc get pods -n default
+kubectl mc get deployments -A
+kubectl mc get services --clusters=prod-*
 
-# Get pods across all namespaces
-kubectl mc get pods -A
-kubectl mc get pods --all-namespaces
+# Get all common resources (like kubectl get all)
+kubectl mc get all -n default
+kubectl mc get all -A
 
-# Use wildcards in resource names
-kubectl mc get pod nginx-*
-kubectl mc get deployment app-???-prod
-kubectl mc get service web-[0-9]*
+# Get specific resource by name
+kubectl mc get pod nginx-abc123 -n test
 
-# Get deployments
-kubectl mc get deployments -n default
-
-# Get services
-kubectl mc get services -n kube-system
+# Get with wildcard patterns
+kubectl mc get pod nginx-* -n test
 
 # Filter by cluster patterns
 kubectl mc get pods --clusters=prod-*

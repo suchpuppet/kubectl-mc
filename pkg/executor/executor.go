@@ -249,6 +249,11 @@ func (e *Executor) getFromCluster(ctx context.Context, cluster discovery.Cluster
 		return result
 	}
 
+	// Handle special "all" resource type - expand to common resource types
+	if resource == "all" {
+		return e.getAllResources(ctx, cluster, dynamicClient, discoveryClient, name, namespace)
+	}
+
 	// Resolve the GVR for the resource and check if it's namespaced
 	gvr, isNamespaced, err := e.resolveGVRWithScope(discoveryClient, resource)
 	if err != nil {
@@ -269,8 +274,10 @@ func (e *Executor) getFromCluster(ctx context.Context, cluster discovery.Cluster
 	// Check if name contains wildcards
 	hasWildcard := name != "" && (strings.Contains(name, "*") || strings.Contains(name, "?") || strings.Contains(name, "["))
 
-	if name != "" && !hasWildcard {
-		// Get specific resource by exact name
+	// If we have a specific name (no wildcards) AND a namespace is specified, we can use Get
+	// Otherwise, we need to List and filter
+	if name != "" && !hasWildcard && namespace != "" && isNamespaced {
+		// Get specific resource by exact name in a specific namespace
 		item, err := resourceInterface.Get(ctx, name, metav1.GetOptions{})
 		if err != nil {
 			result.Error = fmt.Errorf("failed to get resource: %w", err)
@@ -278,25 +285,89 @@ func (e *Executor) getFromCluster(ctx context.Context, cluster discovery.Cluster
 		}
 		result.Items = append(result.Items, *item)
 	} else {
-		// List resources (either no name specified, or name has wildcards)
+		// List resources in one of these cases:
+		// 1. No name specified (list all)
+		// 2. Name has wildcards (list and filter)
+		// 3. Name specified but namespace is empty (all namespaces - must list and filter)
+		// 4. Cluster-scoped resource with name (must list and filter)
 		list, err := resourceInterface.List(ctx, metav1.ListOptions{})
 		if err != nil {
 			result.Error = fmt.Errorf("failed to list resources: %w", err)
 			return result
 		}
 
-		// If wildcard pattern specified, filter results
-		if hasWildcard {
+		// If specific name or wildcard pattern specified, filter results
+		if name != "" {
 			for _, item := range list.Items {
-				matched, err := filepath.Match(name, item.GetName())
-				if err == nil && matched {
-					result.Items = append(result.Items, item)
+				if hasWildcard {
+					// Wildcard matching
+					matched, err := filepath.Match(name, item.GetName())
+					if err == nil && matched {
+						result.Items = append(result.Items, item)
+					}
+				} else {
+					// Exact name matching (for all-namespaces case)
+					if item.GetName() == name {
+						result.Items = append(result.Items, item)
+					}
 				}
 			}
 		} else {
 			// No filter, return all
 			result.Items = append(result.Items, list.Items...)
 		}
+	}
+
+	result.Success = true
+	return result
+}
+
+// getAllResources handles the special "all" resource type by querying multiple common resource types
+func (e *Executor) getAllResources(ctx context.Context, cluster discovery.ClusterInfo, dynamicClient dynamic.Interface, discoveryClient k8sdiscovery.DiscoveryInterface, name, namespace string) ClusterResult {
+	result := ClusterResult{
+		ClusterName: cluster.Name,
+		Items:       []unstructured.Unstructured{},
+	}
+
+	// List of resource types that "kubectl get all" includes
+	// Based on kubectl's behavior: pods, services, daemonsets, deployments, replicasets, statefulsets, jobs, cronjobs
+	allResourceTypes := []string{
+		"pods",
+		"services",
+		"daemonsets",
+		"deployments",
+		"replicasets",
+		"statefulsets",
+		"jobs",
+		"cronjobs",
+	}
+
+	// Query each resource type and aggregate results
+	for _, resourceType := range allResourceTypes {
+		// Resolve the GVR for this resource type
+		gvr, isNamespaced, err := e.resolveGVRWithScope(discoveryClient, resourceType)
+		if err != nil {
+			// Skip resources that don't exist in this cluster (e.g., older k8s versions)
+			continue
+		}
+
+		// Execute the get operation for this resource type
+		var resourceInterface dynamic.ResourceInterface
+		if isNamespaced && namespace != "" {
+			resourceInterface = dynamicClient.Resource(gvr).Namespace(namespace)
+		} else {
+			resourceInterface = dynamicClient.Resource(gvr)
+		}
+
+		// List resources (name filtering not typically used with "all")
+		list, err := resourceInterface.List(ctx, metav1.ListOptions{})
+		if err != nil {
+			// Skip on error - some resources may not be accessible
+			continue
+		}
+
+		// Add items to result
+		result.Items = append(result.Items, list.Items...)
 	}
 
 	result.Success = true
@@ -467,7 +538,14 @@ func (e *Executor) deleteFromCluster(ctx context.Context, cluster discovery.Clus
 	cmd := exec.CommandContext(ctx, "kubectl", cmdArgs...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		result.Error = fmt.Errorf("kubectl delete failed: %w, output: %s", err, string(output))
+		// Check if the error is "NotFound" - treat as success since resource doesn't exist
+		outputStr := string(output)
+		if strings.Contains(outputStr, "NotFound") || strings.Contains(outputStr, "not found") {
+			result.Output = outputStr
+			result.Success = true
+			return result
+		}
+		result.Error = fmt.Errorf("kubectl delete failed: %w, output: %s", err, outputStr)
 		return result
 	}
 
