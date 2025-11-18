@@ -65,7 +65,7 @@ This proof-of-concept is intended for:
 
 ## Features
 
-### Phase 1: Core Functionality (Read-Only) ✅
+### Phase 1: Core Functionality ✅
 - ✅ Hub cluster connection and authentication
 - ✅ Cluster discovery via ClusterProfile API (sig-multicluster standard)
 - ✅ Basic resource operations (`kubectl mc get pods/deployments/services`)
@@ -82,10 +82,12 @@ This proof-of-concept is intended for:
 - ✅ Cluster filtering (`--clusters`, `--exclude`)
 - ✅ Wildcard cluster filtering (`--clusters=prod-*`, `--exclude=*-staging`)
 - ✅ Wildcard resource name filtering (`kubectl mc get pod nginx-*`)
+- ✅ `kubectl mc apply` - Apply manifests across multiple clusters (defaults to all clusters)
+- ✅ `kubectl mc delete` - Delete resources across multiple clusters (defaults to all clusters)
 - [ ] `kubectl mc logs <pod>` - Get logs with cluster disambiguation
 
-**Potential Phase 1 Additions:**
-- [ ] `kubectl mc edit <resource>` - Multiplexed edit across clusters (with safety checks)
+**Potential Phase 2 Additions:**
+- [ ] `kubectl mc edit <resource>` - Interactive multiplexed edit across clusters
 
 ### Phase 2: Automatic Credential Configuration (Planned)
 
@@ -254,21 +256,18 @@ clusters:
 # Get pods across all clusters (uses namespace from kubeconfig context)
 kubectl mc get pods
 kubectl mc get pods -n default
+kubectl mc get deployments -A
+kubectl mc get services --clusters=prod-*
 
-# Get pods across all namespaces
-kubectl mc get pods -A
-kubectl mc get pods --all-namespaces
+# Get all common resources (like kubectl get all)
+kubectl mc get all -n default
+kubectl mc get all -A
 
-# Use wildcards in resource names
-kubectl mc get pod nginx-*
-kubectl mc get deployment app-???-prod
-kubectl mc get service web-[0-9]*
+# Get specific resource by name
+kubectl mc get pod nginx-abc123 -n test
 
-# Get deployments
-kubectl mc get deployments -n default
-
-# Get services
-kubectl mc get services -n kube-system
+# Get with wildcard patterns
+kubectl mc get pod nginx-* -n test
 
 # Filter by cluster patterns
 kubectl mc get pods --clusters=prod-*
@@ -283,6 +282,21 @@ kubectl mc describe pod nginx -n default
 kubectl mc describe deployment my-app
 kubectl mc describe service frontend -n production
 kubectl mc describe pod nginx-* -A
+
+# Apply manifests across clusters (defaults to all clusters)
+kubectl mc apply -f deployment.yaml
+kubectl mc apply -f deployment.yaml --clusters=prod-*
+kubectl mc apply -f deployment.yaml -f service.yaml
+kubectl mc apply -f manifest.yaml --clusters=prod-* --exclude=prod-eu-old
+
+# Dry run before applying
+kubectl mc apply -f deployment.yaml --dry-run=client
+
+# Delete resources across clusters (defaults to all clusters)
+kubectl mc delete -f deployment.yaml
+kubectl mc delete -f deployment.yaml --clusters=prod-*
+kubectl mc delete deployment nginx -n default
+kubectl mc delete pod nginx-* -n test
 ```
 
 **Example Output (get):**
@@ -342,15 +356,73 @@ Events:
   Normal  Started    15h   kubelet            Started container nginx
 ```
 
+**Example Output (apply):**
+```
+$ kubectl mc apply -f deployment.yaml
+Discovered 3 cluster(s)
+
+⚠️  WARNING: This will apply changes to 3 cluster(s)
+Clusters: prod-us-east, prod-us-west, prod-eu-west
+
+
+CLUSTER: prod-eu-west
+--------------------------------------------------------------------------------
+deployment.apps/nginx configured
+
+CLUSTER: prod-us-east
+--------------------------------------------------------------------------------
+deployment.apps/nginx configured
+
+CLUSTER: prod-us-west
+--------------------------------------------------------------------------------
+deployment.apps/nginx configured
+
+================================================================================
+SUMMARY
+--------------------------------------------------------------------------------
+Total clusters: 3
+Successful: 3 ✅
+Failed: 0 ❌
+================================================================================
+```
+
+**Example Output (delete):**
+```
+$ kubectl mc delete -f deployment.yaml
+Discovered 3 cluster(s)
+
+⚠️  WARNING: This will delete resources from 3 cluster(s)
+Clusters: prod-us-east, prod-us-west, prod-eu-west
+
+
+CLUSTER: prod-eu-west
+--------------------------------------------------------------------------------
+deployment.apps "nginx" deleted
+
+CLUSTER: prod-us-east
+--------------------------------------------------------------------------------
+deployment.apps "nginx" deleted
+
+CLUSTER: prod-us-west
+--------------------------------------------------------------------------------
+deployment.apps "nginx" deleted
+
+================================================================================
+SUMMARY
+--------------------------------------------------------------------------------
+Total clusters: 3
+Successful: 3 ✅
+Failed: 0 ❌
+================================================================================
+```
+
 ### Planned Commands (Not Yet Implemented)
 
 ```bash
 # Logs (Phase 1)
 kubectl mc logs nginx-abc123
 
-# Write operations (Phase 3)
-kubectl mc apply -f deployment.yaml --clusters=prod-*
-kubectl mc delete deployment nginx --all-clusters
+# Write operations (Phase 2-3)
 kubectl mc edit deployment nginx -n production
 ```
 

@@ -106,6 +106,61 @@ Or use the interactive setup command:
 ./kubectl-mc describe pod nginx-* -n test
 ```
 
+### Apply manifests
+
+```bash
+# Apply to all clusters (defaults to all)
+./kubectl-mc apply -f deployment.yaml
+
+# Apply to specific clusters
+./kubectl-mc apply -f deployment.yaml --clusters=prod-*
+
+# Apply multiple files
+./kubectl-mc apply -f deployment.yaml -f service.yaml
+
+# Dry run first to preview changes
+./kubectl-mc apply -f deployment.yaml --dry-run=client
+
+# Apply with namespace
+./kubectl-mc apply -f deployment.yaml -n production
+```
+
+### Delete resources
+
+```bash
+# Delete from all clusters (defaults to all)
+./kubectl-mc delete -f deployment.yaml
+
+# Delete from specific clusters
+./kubectl-mc delete -f deployment.yaml --clusters=prod-*
+
+# Delete specific resource by name
+./kubectl-mc delete deployment nginx -n default
+
+# Delete with wildcard names
+./kubectl-mc delete pod nginx-* -n test
+```
+
+### Get resources
+
+```bash
+# Get pods from all clusters
+./kubectl-mc get pods -n test
+
+# Get all pods across all namespaces
+./kubectl-mc get pods -A
+
+# Get all common resources (like kubectl get all)
+./kubectl-mc get all -n default
+./kubectl-mc get all -A
+
+# Get specific pod by name
+./kubectl-mc get pod nginx-abc123 -n test
+
+# Get with wildcard patterns
+./kubectl-mc get pod nginx-* -n test
+```
+
 ## Example Output
 
 ```

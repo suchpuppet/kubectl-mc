@@ -68,3 +68,8 @@ func (ar *AggregatedResults) AddResult(result ClusterResult) {
 		}
 	}
 }
+
+// GetAllResults returns all cluster results
+func (ar *AggregatedResults) GetAllResults() []ClusterResult {
+	return ar.Results
+}
